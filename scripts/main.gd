@@ -17,7 +17,13 @@ var _home: Control
 var _game: Control
 var _on_home: bool = true
 
-var _splash: Control
+var _loading_ui: Control
+var _load_fill: Panel
+var _load_pct: Label
+var _loading: bool = true
+var _load_t: float = 0.0
+var _load_done: bool = false
+const LOAD_SECONDS := 1.8
 var _tut: Control
 var _tut_num: Label
 var _tut_text: Label
@@ -50,9 +56,19 @@ func _ready() -> void:
 	_game.next_requested.connect(_on_difficulty)
 	_view.build(3)
 	_reset_rig(3, true)
-	_build_splash(layer)
+	# Loading screen: home chhupa kar, cube ko GAME wali camera
+	# framing me rakho (CAM_DIST[3], view origin par) — sirf
+	# auto-rotate extra hai. Qareeb wali framing par perspective
+	# stretch lagta tha (Zahid ki QA, 2026-12-04).
+	_home.visible = false
+	_cam.position = Vector3(0, 0, float(CAM_DIST[3]))
+	_view.position = Vector3.ZERO
+	# Rotation window 0.35 → 1.25 rad: poori loading ke doran
+	# cube hamesha 3-face corner view me rehta hai — flat/slab
+	# wala angle kabhi nahi aata (wahi "stretch" lagta tha).
+	_yaw.rotation.y = 0.35
+	_build_loading(layer)
 	_build_tutorial(layer)
-	get_tree().create_timer(1.2).timeout.connect(_dismiss_splash)
 
 func _build_stage() -> void:
 	var we := WorldEnvironment.new()
@@ -111,7 +127,19 @@ func _reset_rig(sz: int, for_home: bool = false) -> void:
 		_view.position = Vector3.ZERO
 
 func _process(delta: float) -> void:
-	if _on_home:
+	if _loading:
+		_yaw.rotation.y += delta * 0.5 # loading cube — corner-view window ke andar rotation
+		_load_t += delta
+		var p: float = clampf(_load_t / LOAD_SECONDS, 0.0, 1.0)
+		_load_pct.text = "%d%%" % int(round(p * 100.0))
+		_load_fill.anchor_right = 0.12 + 0.76 * p
+		if p >= 1.0 and not _load_done:
+			_load_done = true
+			# 100% par ek saaf rukawat (0.35s) — phir hi fade.
+			# Tutorial is ke BAAD, loading poori tarah ghayab
+			# hone par hi aata hai (koi overlap mumkin nahi).
+			get_tree().create_timer(0.35).timeout.connect(_finish_loading)
+	elif _on_home:
 		_yaw.rotation.y += delta * 0.125 # aadhi speed — slow, premium
 
 func _on_difficulty(sz: int) -> void:
@@ -130,41 +158,80 @@ func _show_home() -> void:
 	_view.build(3)
 	_reset_rig(3, true)
 
-# --- Custom splash (Godot boot splash project.godot me OFF hai) ---
+# --- Loading screen (Godot boot splash project.godot me OFF hai) ---
+# Upar golden branding, centre me asal 3D cube ghoomta hua,
+# neeche golden loading bar + %. Khatam → Home (phir tutorial,
+# agar pehli dafa ho).
 
-func _build_splash(layer: CanvasLayer) -> void:
-	_splash = Control.new()
-	_splash.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(_splash)
-	var bg := ColorRect.new()
-	bg.color = Color(0, 0, 0, 1)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_splash.add_child(bg)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_splash.add_child(center)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	center.add_child(vb)
-	var t1 := UI.make_label("Cube 3D", 64, UI.GOLD, true)
+func _build_loading(layer: CanvasLayer) -> void:
+	_loading_ui = Control.new()
+	_loading_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_loading_ui)
+	var top := VBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_top = 120
+	top.add_theme_constant_override("separation", 8)
+	_loading_ui.add_child(top)
+	var t1 := UI.make_label("Cube 3D", 58, UI.GOLD, true)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t1.custom_minimum_size = Vector2(660, 0)
-	vb.add_child(t1)
-	var t2 := UI.make_label("Twist Puzzle", 22, UI.MUTED)
+	top.add_child(t1)
+	var t2 := UI.make_label("Twist Puzzle", 21, UI.MUTED)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t2.custom_minimum_size = Vector2(660, 0)
-	vb.add_child(t2)
+	top.add_child(t2)
+	var load_lbl := UI.make_label(L.t("loading"), 20, UI.MUTED)
+	load_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	load_lbl.anchor_left = 0.0
+	load_lbl.anchor_right = 1.0
+	load_lbl.anchor_top = 0.80
+	load_lbl.anchor_bottom = 0.80
+	load_lbl.offset_top = -40
+	load_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_ui.add_child(load_lbl)
+	var track := Panel.new()
+	track.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	track.anchor_left = 0.12
+	track.anchor_right = 0.88
+	track.anchor_top = 0.80
+	track.anchor_bottom = 0.80
+	track.offset_top = 0
+	track.offset_bottom = 18
+	track.add_theme_stylebox_override("panel", UI._style(UI.CARD, 9))
+	_loading_ui.add_child(track)
+	_load_fill = Panel.new()
+	_load_fill.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_load_fill.anchor_left = 0.12
+	_load_fill.anchor_right = 0.12
+	_load_fill.anchor_top = 0.80
+	_load_fill.anchor_bottom = 0.80
+	_load_fill.offset_top = 0
+	_load_fill.offset_bottom = 18
+	_load_fill.add_theme_stylebox_override("panel", UI._style(UI.GOLD, 9))
+	_loading_ui.add_child(_load_fill)
+	_load_pct = UI.make_label("0%", 30, UI.GOLD, true)
+	_load_pct.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_load_pct.anchor_left = 0.0
+	_load_pct.anchor_right = 1.0
+	_load_pct.anchor_top = 0.80
+	_load_pct.anchor_bottom = 0.80
+	_load_pct.offset_top = 30
+	_load_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_ui.add_child(_load_pct)
 
-func _dismiss_splash() -> void:
-	if _splash == null:
-		return
+func _finish_loading() -> void:
+	_loading = false
 	var tw := create_tween()
-	tw.tween_property(_splash, "modulate:a", 0.0, 0.25)
+	tw.tween_property(_loading_ui, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(func() -> void:
-		_splash.queue_free()
-		_splash = null
+		_loading_ui.queue_free()
+		_loading_ui = null
+		_show_home()
 		if not Save.tutorial_seen:
-			_show_tutorial())
+			# Home ek lamha saaf dikhe, phir tutorial — order
+			# pakka: Loading → Home → Tutorial.
+			get_tree().create_timer(0.25).timeout.connect(func() -> void:
+				if _on_home and not Save.tutorial_seen:
+					_show_tutorial()))
 
 # --- Tutorial (sirf pehli dafa) -----------------------------------
 
@@ -200,6 +267,9 @@ func _build_tutorial(layer: CanvasLayer) -> void:
 	vb.add_child(_tut_btn)
 
 func _show_tutorial() -> void:
+	# Guard: loading ke doran tutorial KABHI nahi.
+	if _loading or _loading_ui != null:
+		return
 	_tut_page = 0
 	_tut.visible = true
 	_tut_update()
