@@ -17,6 +17,9 @@ var _home: Control
 var _game: Control
 var _on_home: bool = true
 
+var _blocker: ColorRect
+var _cover: ColorRect
+var _transitioning: bool = false
 var _loading_ui: Control
 var _load_fill: Panel
 var _load_pct: Label
@@ -50,10 +53,27 @@ func _ready() -> void:
 	_game.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_game.visible = false
 	layer.add_child(_game)
+	# Transition ke doran input blocker (loading/tutorial is ke
+	# upar rehte hain — ye sirf slide ke 0.65s ke liye hai).
+	_blocker = ColorRect.new()
+	_blocker.color = Color(0, 0, 0, 0)
+	_blocker.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	_blocker.visible = false
+	layer.add_child(_blocker)
+	# Wipe cover: transition ke doran poori screen ko dhak leta
+	# hai — screen/cube ki tabdeeli is ke peeche hoti hai, is
+	# liye do screens ya do cube kabhi ek saath nazar nahi aate.
+	_cover = ColorRect.new()
+	_cover.color = Color(0.039, 0.039, 0.07, 1) # #0A0A12
+	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cover.visible = false
+	layer.add_child(_cover)
 	_game.setup(_view, _cam, _yaw, _pitch)
 	_home.difficulty_selected.connect(_on_difficulty)
-	_game.back_requested.connect(_show_home)
-	_game.next_requested.connect(_on_difficulty)
+	_game.back_requested.connect(_go_home_slide)
+	_game.next_requested.connect(_on_next_level)
 	_view.build(3)
 	_reset_rig(3, true)
 	# Loading screen: home chhupa kar, cube ko GAME wali camera
@@ -142,13 +162,67 @@ func _process(delta: float) -> void:
 	elif _on_home:
 		_yaw.rotation.y += delta * 0.125 # aadhi speed — slow, premium
 
+func _wipe(swap: Callable) -> void:
+	# Cover dayen se andar (poori screen dhak jaye) → swap →
+	# cover bayen bahar. Darmiyan wala har frame ya to purani
+	# screen hai, ya sirf cover, ya nayi screen — overlap kabhi
+	# nahi.
+	var w := _home.size.x
+	_cover.visible = true
+	_cover.position.x = w
+	var tin := create_tween()
+	tin.tween_property(_cover, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tin.finished
+	swap.call()
+	var tout := create_tween()
+	tout.tween_property(_cover, "position:x", -w, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await tout.finished
+	_cover.visible = false
+	_cover.position.x = 0
+
 func _on_difficulty(sz: int) -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	_blocker.visible = true
+	# Cube POP: home wala cube ek dafa bara ho kar wapis aata hai.
+	var pop := create_tween()
+	pop.tween_property(_view, "scale", Vector3.ONE * 1.16, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	pop.tween_property(_view, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await pop.finished
+	await _wipe(func() -> void:
+		_on_home = false
+		_reset_rig(sz)
+		_home.visible = false
+		_game.visible = true
+		_game.refresh_texts()
+		_game.start_game(sz))
+	_blocker.visible = false
+	_transitioning = false
+
+func _on_next_level(sz: int) -> void:
+	# Win screen ka Next Level — wipe nahi, seedha switch.
+	if _transitioning:
+		return
 	_on_home = false
 	_reset_rig(sz)
-	_home.visible = false
-	_game.visible = true
 	_game.refresh_texts()
 	_game.start_game(sz)
+
+func _go_home_slide() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	_blocker.visible = true
+	await _wipe(func() -> void:
+		_on_home = true
+		_game.visible = false
+		_home.visible = true
+		_home.refresh()
+		_view.build(3)
+		_reset_rig(3, true))
+	_blocker.visible = false
+	_transitioning = false
 
 func _show_home() -> void:
 	_on_home = true

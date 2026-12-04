@@ -17,6 +17,8 @@ var _sound_btn: Button
 var _lang_btn: Button
 var _name_labels: Dictionary = {}
 var _best_labels: Dictionary = {}
+var _card_wraps: Dictionary = {}
+var _card_btns: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -131,7 +133,26 @@ func _build_diff_card(sz: int, key: String, bg: Color) -> void:
 		if Save.sound:
 			Tone.play(self, 440.0, 0.08, 0.3)
 		difficulty_selected.emit(sz))
+	btn.button_down.connect(func() -> void: _press_card(sz))
+	btn.button_up.connect(func() -> void: _release_card(sz))
 	wrap.add_child(btn)
+	_card_wraps[sz] = wrap
+	_card_btns[sz] = btn
+
+# Card press animation: tap par card halka sa dabta hai (scale
+# 0.95), chhorne par wapis — wrap (panel + button dono) scale
+# hota hai, pivot centre par.
+func _press_card(sz: int) -> void:
+	var wrap := _card_wraps[sz] as Control
+	wrap.pivot_offset = wrap.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(wrap, "scale", Vector2.ONE * 0.95, 0.08)
+
+func _release_card(sz: int) -> void:
+	var wrap := _card_wraps[sz] as Control
+	wrap.pivot_offset = wrap.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(wrap, "scale", Vector2.ONE, 0.13)
 
 func refresh() -> void:
 	_sound_btn.text = L.t("sound_fmt") % (L.t("on") if Save.sound else L.t("off"))
