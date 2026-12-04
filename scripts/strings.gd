@@ -1,6 +1,6 @@
 class_name L
 extends RefCounted
-## Cube 3D strings — Roman Urdu (default) + English.
+## Cube 3D strings — English (default) + Roman Urdu.
 ## Home screen par language toggle; Save.language persist hota hai.
 
 const STR: Dictionary = {
@@ -10,7 +10,6 @@ const STR: Dictionary = {
 		"medium": "Darmiyana",
 		"hard": "Mushkil",
 		"best_line": "Behtareen: %d chaal · %s",
-		"no_best": "Abhi koi record nahi",
 		"sound_fmt": "Awaz: %s",
 		"on": "On",
 		"off": "Off",
@@ -25,7 +24,7 @@ const STR: Dictionary = {
 		"solve": "Auto Hal",
 		"scrambling": "Mila raha hai…",
 		"solving": "Hal ho raha hai…",
-		"hint_none": "Pehle cube ko milao — “Milao” dabao.",
+		"hint_none": "Pehle cube ko milao — “Shuffle” dabao.",
 		"autosolved": "Auto Hal ne cube wapas hal kar diya. Ab khud koshish karo!",
 		"side_right": "Dayein rukh",
 		"side_left": "Bayein rukh",
@@ -53,6 +52,10 @@ const STR: Dictionary = {
 		"home": "Home",
 		"view_left": "‹ Nazar",
 		"view_right": "Nazar ›",
+		"shuffle": "Shuffle",
+		"restart": "Dobara Shuru",
+		"best_card": "Best: %s",
+		"best_none": "Best: -- : --",
 	},
 	"en": {
 		"tagline": "Turn the layers, match the colours — one colour on every face.",
@@ -60,7 +63,6 @@ const STR: Dictionary = {
 		"medium": "Medium",
 		"hard": "Hard",
 		"best_line": "Best: %d moves · %s",
-		"no_best": "No record yet",
 		"sound_fmt": "Sound: %s",
 		"on": "On",
 		"off": "Off",
@@ -75,7 +77,7 @@ const STR: Dictionary = {
 		"solve": "Auto Solve",
 		"scrambling": "Scrambling…",
 		"solving": "Solving…",
-		"hint_none": "Scramble the cube first — tap “Scramble”.",
+		"hint_none": "Shuffle the cube first — tap “Shuffle”.",
 		"autosolved": "Auto Solve put the cube back. Now try it yourself!",
 		"side_right": "Right face",
 		"side_left": "Left face",
@@ -103,6 +105,10 @@ const STR: Dictionary = {
 		"home": "Home",
 		"view_left": "‹ View",
 		"view_right": "View ›",
+		"shuffle": "Shuffle",
+		"restart": "Restart",
+		"best_card": "Best: %s",
+		"best_none": "Best: -- : --",
 	},
 }
 
@@ -117,7 +123,7 @@ static func cur() -> String:
 			_save = tree.root.get_node("Save")
 	if _save != null:
 		return String(_save.get("language"))
-	return "ur"
+	return "en"
 
 static func lookup(lang: String, key: String) -> String:
 	var d: Dictionary = STR.get(lang, STR["ur"])

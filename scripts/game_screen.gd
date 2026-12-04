@@ -58,9 +58,14 @@ var _scramble_btn: Button
 var _undo_btn: Button
 var _hint_btn: Button
 var _solve_btn: Button
-var _view_l_btn: Button
-var _view_r_btn: Button
+var _menu_btn: Button
+var _homebar_btn: Button
 var _back_btn: Button
+var _pause: Control
+var _pause_restart_btn: Button
+var _pause_hint_btn: Button
+var _pause_sound_btn: Button
+var _pause_home_btn: Button
 var _popup: Control
 var _win_stats: Label
 var _new_best_label: Label
@@ -81,67 +86,70 @@ func _ready() -> void:
 	resized.connect(_place_fx)
 
 func _build_ui() -> void:
+	# TOP BAR (2026-12-04 fix): ek patli bar, 60px — left chhota gol
+	# back button (sirf "‹"), center darja ka naam, right 2 pills
+	# (Waqt / Chaal) + pause menu button. Purani layout me labels
+	# squeeze ho kar vertical khamba ban jate thay.
 	var top := HBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 14
 	top.offset_right = -14
-	top.offset_top = 12
-	top.offset_bottom = 86
+	top.offset_top = 10
+	top.offset_bottom = 70
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_theme_constant_override("separation", 10)
+	top.add_theme_constant_override("separation", 8)
 	add_child(top)
-	_back_btn = UI.make_button(L.t("back"), UI.BTN, 26)
+	_back_btn = UI.make_button("‹", UI.CARD, 36, 14)
+	_back_btn.custom_minimum_size = Vector2(56, 56)
 	_back_btn.pressed.connect(func() -> void: back_requested.emit())
 	top.add_child(_back_btn)
-	_title_label = UI.make_label("", 30, UI.INK, true)
+	_title_label = UI.make_label("", 26, UI.INK, true)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top.add_child(_title_label)
-	_moves_label = UI.make_label("", 26, UI.GOLD)
-	top.add_child(_moves_label)
-	_time_label = UI.make_label("", 26, UI.GOLD)
-	top.add_child(_time_label)
+	_time_label = _make_pill(top)
+	_moves_label = _make_pill(top)
+	_menu_btn = UI.make_button("⋮", UI.CARD, 30, 14)
+	_menu_btn.custom_minimum_size = Vector2(56, 56)
+	_menu_btn.pressed.connect(_on_menu)
+	top.add_child(_menu_btn)
 
+	# BOTTOM (2026-12-04 fix): status/hint ki 2 patli lines +
+	# SIRF 4 buttons ek hi line me — Undo · Hint · Shuffle · Home.
+	# Nazar wale buttons khatam (ungli se ghumana hi nazar hai);
+	# Auto Hal pause menu me chala gaya.
 	var bottom := VBoxContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 14
 	bottom.offset_right = -14
-	bottom.offset_top = -268
+	bottom.offset_top = -160
 	bottom.offset_bottom = -14
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_constant_override("separation", 8)
 	add_child(bottom)
-	_hint_label = UI.make_label("", 25, UI.INK)
-	_hint_label.custom_minimum_size = Vector2(0, 66)
+	_hint_label = UI.make_label("", 24, UI.INK)
+	_hint_label.custom_minimum_size = Vector2(0, 40)
 	bottom.add_child(_hint_label)
-	_status_label = UI.make_label("", 22, UI.MUTED)
+	_status_label = UI.make_label("", 21, UI.MUTED)
+	_status_label.custom_minimum_size = Vector2(0, 28)
 	bottom.add_child(_status_label)
-	var row_a := HBoxContainer.new()
-	row_a.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row_a.add_theme_constant_override("separation", 8)
-	bottom.add_child(row_a)
-	_scramble_btn = UI.make_button("", UI.BTN, 26)
-	_undo_btn = UI.make_button("", UI.BTN, 26)
-	_hint_btn = UI.make_button("", UI.BTN, 26)
-	_solve_btn = UI.make_button("", UI.BTN, 26)
-	for b in [_scramble_btn, _undo_btn, _hint_btn, _solve_btn]:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	bottom.add_child(row)
+	_undo_btn = UI.make_button("", UI.CARD, 24, 14)
+	_hint_btn = UI.make_button("", UI.CARD, 24, 14)
+	_scramble_btn = UI.make_button("", UI.CARD, 24, 14)
+	_homebar_btn = UI.make_button("", UI.CARD, 24, 14)
+	for b in [_undo_btn, _hint_btn, _scramble_btn, _homebar_btn]:
+		b.custom_minimum_size = Vector2(0, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row_a.add_child(b)
-	_scramble_btn.pressed.connect(_on_scramble)
+		row.add_child(b)
 	_undo_btn.pressed.connect(_on_undo)
 	_hint_btn.pressed.connect(_on_hint)
-	_solve_btn.pressed.connect(_on_solve)
-	var row_b := HBoxContainer.new()
-	row_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row_b.add_theme_constant_override("separation", 8)
-	bottom.add_child(row_b)
-	_view_l_btn = UI.make_button("", Color(0.1, 0.12, 0.2, 0.85), 24)
-	_view_r_btn = UI.make_button("", Color(0.1, 0.12, 0.2, 0.85), 24)
-	for b in [_view_l_btn, _view_r_btn]:
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row_b.add_child(b)
-	_view_l_btn.pressed.connect(func() -> void: _rotate_view(-PI / 4.0))
-	_view_r_btn.pressed.connect(func() -> void: _rotate_view(PI / 4.0))
+	_scramble_btn.pressed.connect(_on_scramble)
+	_homebar_btn.pressed.connect(func() -> void: back_requested.emit())
 
 	_fx = Control.new()
 	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -177,16 +185,97 @@ func _build_ui() -> void:
 	_home_btn = UI.make_button(L.t("home"), UI.BTN, 28)
 	_home_btn.pressed.connect(func() -> void: back_requested.emit())
 	vb.add_child(_home_btn)
+
+	# PAUSE MENU (⋮ button se khulta hai): Dobara Shuru · Hint ·
+	# Auto Hal · Awaz · Home
+	_pause = Control.new()
+	_pause.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.visible = false
+	add_child(_pause)
+	var pdim := ColorRect.new()
+	pdim.color = Color(0, 0, 0, 0.55)
+	pdim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(pdim)
+	var pcenter := CenterContainer.new()
+	pcenter.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(pcenter)
+	var pcard := PanelContainer.new()
+	pcard.add_theme_stylebox_override("panel", UI._style(UI.PANEL, 22))
+	pcenter.add_child(pcard)
+	var pvb := VBoxContainer.new()
+	pvb.add_theme_constant_override("separation", 10)
+	pcard.add_child(pvb)
+	_pause_restart_btn = UI.make_button("", UI.BTN, 24, 14)
+	_pause_hint_btn = UI.make_button("", UI.BTN, 24, 14)
+	_solve_btn = UI.make_button("", UI.BTN, 24, 14)
+	_pause_sound_btn = UI.make_button("", UI.BTN, 24, 14)
+	_pause_home_btn = UI.make_button("", UI.BTN, 24, 14)
+	for b in [_pause_restart_btn, _pause_hint_btn, _solve_btn, _pause_sound_btn, _pause_home_btn]:
+		b.custom_minimum_size = Vector2(320, 56)
+		pvb.add_child(b)
+	_pause_restart_btn.pressed.connect(_pause_action_restart)
+	_pause_hint_btn.pressed.connect(_pause_action_hint)
+	_solve_btn.pressed.connect(_pause_action_solve)
+	_pause_sound_btn.pressed.connect(_pause_action_sound)
+	_pause_home_btn.pressed.connect(_pause_action_home)
 	refresh_texts()
 
+func _make_pill(parent: Container) -> Label:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UI._style(UI.CARD, 16)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	pill.add_theme_stylebox_override("panel", sb)
+	parent.add_child(pill)
+	var lbl := UI.make_label("", 22, UI.GOLD)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	# clip_text MAT lagana — wo label ki min width 1 kar deta hai
+	# aur pill khaali capsule ban jata hai (2026-12-04 debug).
+	pill.add_child(lbl)
+	return lbl
+
+func _on_menu() -> void:
+	if _popup.visible:
+		return
+	_pause.visible = not _pause.visible
+
+func _pause_action_restart() -> void:
+	_pause.visible = false
+	if not _locked:
+		_start_round()
+
+func _pause_action_hint() -> void:
+	_pause.visible = false
+	_on_hint()
+
+func _pause_action_solve() -> void:
+	_pause.visible = false
+	_on_solve()
+
+func _pause_action_sound() -> void:
+	Save.set_sound(not Save.sound)
+	if Save.sound:
+		Tone.play(self, 520.0, 0.08, 0.3)
+	refresh_texts()
+
+func _pause_action_home() -> void:
+	_pause.visible = false
+	back_requested.emit()
+
 func refresh_texts() -> void:
-	_back_btn.text = L.t("back")
-	_scramble_btn.text = L.t("scramble")
+	_back_btn.text = "‹"
+	_scramble_btn.text = L.t("shuffle")
 	_undo_btn.text = L.t("undo")
 	_hint_btn.text = L.t("hint")
 	_solve_btn.text = L.t("solve")
-	_view_l_btn.text = L.t("view_left")
-	_view_r_btn.text = L.t("view_right")
+	_homebar_btn.text = L.t("home")
+	_pause_restart_btn.text = L.t("restart")
+	_pause_hint_btn.text = L.t("hint")
+	_pause_sound_btn.text = L.t("sound_fmt") % (L.t("on") if Save.sound else L.t("off"))
+	_pause_home_btn.text = L.t("home")
 	_play_again_btn.text = L.t("play_again")
 	_home_btn.text = L.t("home")
 	if logic != null:
@@ -231,6 +320,7 @@ func _start_round() -> void:
 	timer_on = false
 	won = false
 	_popup.visible = false
+	_pause.visible = false
 	_hint_label.text = ""
 	_title_label.text = "%s · %d×%d" % [L.t(DIFF_KEY[cube_size]), cube_size, cube_size]
 	_update_stats()

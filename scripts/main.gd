@@ -15,7 +15,11 @@ var _home: Control
 var _game: Control
 var _on_home: bool = true
 
-const CAM_DIST := {2: 7.2, 3: 8.8, 4: 10.6}
+## Camera doori — 2026-12-04 fix: purani doori par cube screen se
+## bahar nikalta tha. Ab cube screen ka ~65% leta hai, chaaron taraf
+## margin ke saath. Home par cube chhota decoration hai (door se).
+const CAM_DIST := {2: 14.0, 3: 21.0, 4: 27.5}
+const HOME_DIST := 40.0
 
 func _ready() -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
@@ -33,17 +37,17 @@ func _ready() -> void:
 	_home.difficulty_selected.connect(_on_difficulty)
 	_game.back_requested.connect(_show_home)
 	_view.build(3)
-	_reset_rig(3)
+	_reset_rig(3, true)
 
 func _build_stage() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
-	mat.sky_top_color = Color(0.07, 0.1, 0.2)
-	mat.sky_horizon_color = Color(0.16, 0.2, 0.33)
-	mat.ground_bottom_color = Color(0.03, 0.04, 0.08)
-	mat.ground_horizon_color = Color(0.12, 0.15, 0.26)
+	mat.sky_top_color = Color(0.039, 0.039, 0.07) # #0A0A12
+	mat.sky_horizon_color = Color(0.102, 0.102, 0.18) # #1A1A2E
+	mat.ground_bottom_color = Color(0.039, 0.039, 0.07)
+	mat.ground_horizon_color = Color(0.102, 0.102, 0.18)
 	sky.sky_material = mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -76,14 +80,24 @@ func _build_stage() -> void:
 	_view = CubeView.new()
 	add_child(_view)
 
-func _reset_rig(sz: int) -> void:
+func _reset_rig(sz: int, for_home: bool = false) -> void:
 	_yaw.rotation.y = 0.55
 	_pitch.rotation.x = -0.5
-	_cam.position = Vector3(0, 0, float(CAM_DIST[sz]))
+	_cam.frustum_offset = Vector2.ZERO
+	if for_home:
+		# Decoration cube: door se (chhota, ~200px) aur view node ko
+		# yaw-axis par upar utha kar title ke neeche wale khaali zone
+		# me — buttons ke peeche kabhi nahi. (Axis par hone se spin
+		# ke doran cube center hi rehta hai.)
+		_cam.position = Vector3(0, 0, HOME_DIST)
+		_view.position = Vector3(0, 7.5, 0)
+	else:
+		_cam.position = Vector3(0, 0, float(CAM_DIST[sz]))
+		_view.position = Vector3.ZERO
 
 func _process(delta: float) -> void:
 	if _on_home:
-		_yaw.rotation.y += delta * 0.25
+		_yaw.rotation.y += delta * 0.125 # aadhi speed — slow, premium
 
 func _on_difficulty(sz: int) -> void:
 	_on_home = false
@@ -99,4 +113,4 @@ func _show_home() -> void:
 	_home.visible = true
 	_home.refresh()
 	_view.build(3)
-	_reset_rig(3)
+	_reset_rig(3, true)

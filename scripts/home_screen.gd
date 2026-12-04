@@ -1,112 +1,154 @@
 extends Control
-## Cube 3D — home screen: title, teen difficulty buttons
-## (Asaan 2×2 · Darmiyana 3×3 · Mushkil 4×4), har darjay ka
-## best record, sound + language toggles. Peeche 3D cube
-## aahista ghoomta rehta hai (main.gd ki idle spin).
+## Cube 3D — home screen (2026-12-04 naya layout):
+## upar title + subtitle, darmiyan me ALAG zone me chhota
+## decoration cube (3D view peeche dikhta hai), neeche 3 bade
+## solid cards (har card 2 lines: darja + Best), sab se neeche
+## sound + language ke 2 chhote buttons.
+## Poori screen par dark overlay layer hai — cube ka rang
+## buttons/text ke andar kabhi nazar nahi aata.
 
 signal difficulty_selected(size: int)
 
 const Tone := preload("res://scripts/tone.gd")
+const GOLD_TITLE := Color(1.0, 0.788, 0.235) # #FFC93C
 
 var _diff_box: VBoxContainer
-var _tagline: Label
-var _howto: Label
 var _sound_btn: Button
 var _lang_btn: Button
+var _name_labels: Dictionary = {}
 var _best_labels: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	# Dark overlay — cube aur UI ke darmiyan ki layer.
+	var overlay := ColorRect.new()
+	overlay.color = Color(10.0 / 255.0, 10.0 / 255.0, 18.0 / 255.0, 0.72)
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay)
+
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vb.offset_left = 30
 	vb.offset_right = -30
-	vb.offset_top = 60
-	vb.offset_bottom = -40
+	vb.offset_top = 56
+	vb.offset_bottom = -36
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_theme_constant_override("separation", 16)
+	vb.add_theme_constant_override("separation", 14)
 	add_child(vb)
 
-	var title := UI.make_label("Cube 3D", 84, UI.GOLD, true)
+	var title := UI.make_label("Cube 3D", 56, GOLD_TITLE, true)
 	vb.add_child(title)
-	var sub := UI.make_label("— Twist Puzzle —", 30, UI.INK, true)
+	var sub := UI.make_label("Twist Puzzle", 20, UI.MUTED)
 	vb.add_child(sub)
-	_tagline = UI.make_label("", 25, UI.MUTED)
-	vb.add_child(_tagline)
 
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 26)
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(spacer)
+	# Decoration cube ka khaali zone — 3D cube sirf yahin dikhta hai.
+	var deco := Control.new()
+	deco.custom_minimum_size = Vector2(0, 235)
+	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(deco)
 
 	_diff_box = VBoxContainer.new()
 	_diff_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_diff_box.add_theme_constant_override("separation", 18)
+	_diff_box.add_theme_constant_override("separation", 12)
 	vb.add_child(_diff_box)
-	_build_diff_button(2, "easy", Color(0.15, 0.5, 0.26, 0.98))
-	_build_diff_button(3, "medium", Color(0.72, 0.5, 0.13, 0.98))
-	_build_diff_button(4, "hard", Color(0.68, 0.24, 0.2, 0.98))
+	_build_diff_card(2, "easy", Color(0.15, 0.5, 0.26, 1.0))
+	_build_diff_card(3, "medium", Color(0.72, 0.5, 0.13, 1.0))
+	_build_diff_card(4, "hard", Color(0.68, 0.24, 0.2, 1.0))
 
-	var spacer2 := Control.new()
-	spacer2.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(spacer2)
-
-	_howto = UI.make_label("", 23, UI.MUTED)
-	vb.add_child(_howto)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(spacer)
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 10)
 	vb.add_child(row)
-	_sound_btn = UI.make_button("", UI.BTN, 26)
+	_sound_btn = UI.make_button("", UI.CARD, 24, 14)
+	_sound_btn.custom_minimum_size = Vector2(0, 60)
 	_sound_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sound_btn.pressed.connect(_on_sound)
 	row.add_child(_sound_btn)
-	_lang_btn = UI.make_button("", UI.BTN, 26)
+	_lang_btn = UI.make_button("", UI.CARD, 24, 14)
+	_lang_btn.custom_minimum_size = Vector2(0, 60)
 	_lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lang_btn.pressed.connect(_on_language)
 	row.add_child(_lang_btn)
 	refresh()
 
-func _build_diff_button(sz: int, key: String, bg: Color) -> void:
-	var box := VBoxContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 4)
-	_diff_box.add_child(box)
-	var b := UI.make_button("", bg, 40)
-	b.custom_minimum_size = Vector2(0, 104)
-	b.set_meta("size", sz)
-	b.set_meta("key", key)
-	b.pressed.connect(func() -> void:
+func _build_diff_card(sz: int, key: String, bg: Color) -> void:
+	var wrap := Control.new()
+	wrap.custom_minimum_size = Vector2(0, 100)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_diff_box.add_child(wrap)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UI._style(bg, 16)
+	sb.border_color = Color(1, 1, 1, 0.08)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	panel.add_theme_stylebox_override("panel", sb)
+	wrap.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 2)
+	panel.add_child(vb)
+	var name_lbl := UI.make_label("", 32, Color.WHITE, true)
+	vb.add_child(name_lbl)
+	var best_lbl := UI.make_label("", 21, Color(1, 1, 1, 0.85))
+	vb.add_child(best_lbl)
+	_name_labels[sz] = name_lbl
+	_best_labels[sz] = best_lbl
+
+	var btn := Button.new()
+	btn.set_anchors_preset(Control.PRESET_FULL_RECT)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	var hov := UI._style(Color(1, 1, 1, 0.08), 16)
+	hov.content_margin_left = 0
+	hov.content_margin_right = 0
+	hov.content_margin_top = 0
+	hov.content_margin_bottom = 0
+	btn.add_theme_stylebox_override("hover", hov)
+	var prs := UI._style(Color(1, 1, 1, 0.15), 16)
+	prs.content_margin_left = 0
+	prs.content_margin_right = 0
+	prs.content_margin_top = 0
+	prs.content_margin_bottom = 0
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.set_meta("size", sz)
+	btn.set_meta("key", key)
+	btn.pressed.connect(func() -> void:
 		if Save.sound:
 			Tone.play(self, 440.0, 0.08, 0.3)
 		difficulty_selected.emit(sz))
-	box.add_child(b)
-	box.set_meta("btn", b)
-	var best := UI.make_label("", 23, UI.MUTED)
-	box.add_child(best)
-	_best_labels[sz] = best
-	# Button ka text refresh() me lagta hai (language ke hisaab se)
-	box.set_meta("is_diff_box", true)
+	wrap.add_child(btn)
 
 func refresh() -> void:
-	_tagline.text = L.t("tagline")
-	_howto.text = L.t("howto")
 	_sound_btn.text = L.t("sound_fmt") % (L.t("on") if Save.sound else L.t("off"))
 	_lang_btn.text = L.t("language_btn")
-	for child in _diff_box.get_children():
-		var box := child as VBoxContainer
-		var b: Button = box.get_meta("btn")
-		var sz: int = b.get_meta("size")
-		var key: String = b.get_meta("key")
-		b.text = "%s · %d×%d" % [L.t(key), sz, sz]
-		var best := Save.best_for(sz)
-		var lbl: Label = _best_labels[sz]
+	for sz in _name_labels.keys():
+		var key := ""
+		match int(sz):
+			2: key = "easy"
+			3: key = "medium"
+			4: key = "hard"
+		(_name_labels[sz] as Label).text = "%s · %d×%d" % [L.t(key), int(sz), int(sz)]
+		var best := Save.best_for(int(sz))
+		var lbl := _best_labels[sz] as Label
 		if best.is_empty():
-			lbl.text = L.t("no_best")
+			lbl.text = L.t("best_none")
 		else:
-			lbl.text = L.t("best_line") % [int(best["moves"]), UI.fmt_time(float(best["time"]))]
+			lbl.text = L.t("best_card") % UI.fmt_time(float(best["time"]))
 
 func _on_sound() -> void:
 	Save.set_sound(not Save.sound)
