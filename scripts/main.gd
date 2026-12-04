@@ -6,6 +6,8 @@ extends Node3D
 
 const HomeScreen := preload("res://scripts/home_screen.gd")
 const GameScreen := preload("res://scripts/game_screen.gd")
+const UI := preload("res://scripts/ui.gd")
+const L := preload("res://scripts/strings.gd")
 
 var _view: CubeView
 var _cam: Camera3D
@@ -14,6 +16,15 @@ var _pitch: Node3D
 var _home: Control
 var _game: Control
 var _on_home: bool = true
+
+var _splash: Control
+var _tut: Control
+var _tut_num: Label
+var _tut_text: Label
+var _tut_dots: Label
+var _tut_btn: Button
+var _tut_page: int = 0
+const TUT_KEYS := ["tut1", "tut2", "tut3"]
 
 ## Camera doori — 2026-12-04 fix: purani doori par cube screen se
 ## bahar nikalta tha. Ab cube screen ka ~65% leta hai, chaaron taraf
@@ -36,8 +47,12 @@ func _ready() -> void:
 	_game.setup(_view, _cam, _yaw, _pitch)
 	_home.difficulty_selected.connect(_on_difficulty)
 	_game.back_requested.connect(_show_home)
+	_game.next_requested.connect(_on_difficulty)
 	_view.build(3)
 	_reset_rig(3, true)
+	_build_splash(layer)
+	_build_tutorial(layer)
+	get_tree().create_timer(1.2).timeout.connect(_dismiss_splash)
 
 func _build_stage() -> void:
 	var we := WorldEnvironment.new()
@@ -114,3 +129,94 @@ func _show_home() -> void:
 	_home.refresh()
 	_view.build(3)
 	_reset_rig(3, true)
+
+# --- Custom splash (Godot boot splash project.godot me OFF hai) ---
+
+func _build_splash(layer: CanvasLayer) -> void:
+	_splash = Control.new()
+	_splash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_splash)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 1)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_splash.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_splash.add_child(center)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	center.add_child(vb)
+	var t1 := UI.make_label("Cube 3D", 64, UI.GOLD, true)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t1.custom_minimum_size = Vector2(660, 0)
+	vb.add_child(t1)
+	var t2 := UI.make_label("Twist Puzzle", 22, UI.MUTED)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t2.custom_minimum_size = Vector2(660, 0)
+	vb.add_child(t2)
+
+func _dismiss_splash() -> void:
+	if _splash == null:
+		return
+	var tw := create_tween()
+	tw.tween_property(_splash, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(func() -> void:
+		_splash.queue_free()
+		_splash = null
+		if not Save.tutorial_seen:
+			_show_tutorial())
+
+# --- Tutorial (sirf pehli dafa) -----------------------------------
+
+func _build_tutorial(layer: CanvasLayer) -> void:
+	_tut = Control.new()
+	_tut.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tut.visible = false
+	layer.add_child(_tut)
+	var bg := ColorRect.new()
+	bg.color = Color(0.039, 0.039, 0.07, 1)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tut.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tut.add_child(center)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 26)
+	center.add_child(vb)
+	_tut_num = UI.make_label("1", 84, UI.GOLD, true)
+	_tut_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_tut_num)
+	_tut_text = UI.make_label("", 31, UI.INK, true)
+	_tut_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tut_text.custom_minimum_size = Vector2(580, 0)
+	_tut_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_tut_text)
+	_tut_dots = UI.make_label("", 26, UI.GOLD)
+	_tut_dots.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_tut_dots)
+	_tut_btn = UI.make_button("", Color(0.16, 0.42, 0.24, 0.98), 26)
+	_tut_btn.custom_minimum_size = Vector2(320, 64)
+	_tut_btn.pressed.connect(_tut_advance)
+	vb.add_child(_tut_btn)
+
+func _show_tutorial() -> void:
+	_tut_page = 0
+	_tut.visible = true
+	_tut_update()
+
+func _tut_update() -> void:
+	_tut_num.text = str(_tut_page + 1)
+	_tut_text.text = L.t(TUT_KEYS[_tut_page])
+	var dots := ""
+	for i in 3:
+		dots += ("●" if i == _tut_page else "○") + (" " if i < 2 else "")
+	_tut_dots.text = dots
+	_tut_btn.text = L.t("got_it") if _tut_page == 2 else L.t("next")
+
+func _tut_advance() -> void:
+	if _tut_page < 2:
+		_tut_page += 1
+		_tut_update()
+	else:
+		Save.set_tutorial_seen()
+		_tut.visible = false

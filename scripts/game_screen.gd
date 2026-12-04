@@ -15,6 +15,7 @@ extends Control
 ## is liye har scramble pakka hal ho sakta hai.
 
 signal back_requested
+signal next_requested(size: int)
 
 const Tone := preload("res://scripts/tone.gd")
 const SCRAMBLE_K := {2: 14, 3: 20, 4: 30}
@@ -67,8 +68,11 @@ var _pause_hint_btn: Button
 var _pause_sound_btn: Button
 var _pause_home_btn: Button
 var _popup: Control
+var _win_title: Label
+var _stars_label: Label
 var _win_stats: Label
 var _new_best_label: Label
+var _next_btn: Button
 var _play_again_btn: Button
 var _home_btn: Button
 var _fx: Control
@@ -173,13 +177,20 @@ func _build_ui() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	card.add_child(vb)
-	var win_title := UI.make_label(L.t("win_title"), 36, UI.GOLD, true)
-	vb.add_child(win_title)
+	_win_title = UI.make_label(L.t("win_title"), 36, UI.GOLD, true)
+	vb.add_child(_win_title)
+	_stars_label = UI.make_label("", 54, UI.GOLD, true)
+	vb.add_child(_stars_label)
 	_win_stats = UI.make_label("", 27)
 	vb.add_child(_win_stats)
 	_new_best_label = UI.make_label("", 27, UI.GOLD)
 	vb.add_child(_new_best_label)
-	_play_again_btn = UI.make_button(L.t("play_again"), Color(0.16, 0.42, 0.24, 0.98), 28)
+	_next_btn = UI.make_button(L.t("next_level"), Color(0.16, 0.42, 0.24, 0.98), 28)
+	_next_btn.pressed.connect(func() -> void:
+		_popup.visible = false
+		next_requested.emit(cube_size + 1 if cube_size < 4 else 2))
+	vb.add_child(_next_btn)
+	_play_again_btn = UI.make_button(L.t("play_again"), UI.BTN, 28)
 	_play_again_btn.pressed.connect(func() -> void: _start_round())
 	vb.add_child(_play_again_btn)
 	_home_btn = UI.make_button(L.t("home"), UI.BTN, 28)
@@ -278,6 +289,8 @@ func refresh_texts() -> void:
 	_pause_home_btn.text = L.t("home")
 	_play_again_btn.text = L.t("play_again")
 	_home_btn.text = L.t("home")
+	_next_btn.text = L.t("next_level")
+	_win_title.text = L.t("win_title")
 	if logic != null:
 		_title_label.text = "%s · %d×%d" % [L.t(DIFF_KEY[cube_size]), cube_size, cube_size]
 	_update_stats()
@@ -440,7 +453,13 @@ func _on_win() -> void:
 	won = true
 	timer_on = false
 	var is_best: bool = Save.record_best(cube_size, moves, elapsed)
-	_win_stats.text = L.t("win_fmt") % [L.t(DIFF_KEY[cube_size]), moves, UI.fmt_time(elapsed)]
+	_win_stats.text = L.t("win_stats") % [UI.fmt_time(elapsed), moves]
+	var stars := 1
+	if elapsed < 60.0:
+		stars = 3
+	elif elapsed < 180.0:
+		stars = 2
+	_stars_label.text = "★".repeat(stars) + "☆".repeat(3 - stars)
 	_new_best_label.visible = is_best
 	_new_best_label.text = L.t("new_best") if is_best else ""
 	_popup.visible = true

@@ -8,6 +8,7 @@ const SAVE_PATH := "user://cube3d.cfg"
 var bests: Dictionary = {} # str(size) -> {"moves": int, "time": float}
 var sound: bool = true
 var language: String = "en" # default English (Zahid 2026-12-04); "ur" = Roman Urdu toggle
+var tutorial_seen: bool = false
 
 func _ready() -> void:
 	load_data()
@@ -16,6 +17,7 @@ func load_data() -> void:
 	bests = {}
 	sound = true
 	language = "en"
+	tutorial_seen = false
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		var stored = cfg.get_value("cube", "bests", {})
@@ -25,13 +27,19 @@ func load_data() -> void:
 		language = String(cfg.get_value("cube", "language", "en"))
 		if language != "ur":
 			language = "en"
+		tutorial_seen = bool(cfg.get_value("cube", "tutorial_seen", false))
 
 func persist() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("cube", "bests", bests)
 	cfg.set_value("cube", "sound", sound)
 	cfg.set_value("cube", "language", language)
+	cfg.set_value("cube", "tutorial_seen", tutorial_seen)
 	cfg.save(SAVE_PATH)
+
+func set_tutorial_seen() -> void:
+	tutorial_seen = true
+	persist()
 
 func best_for(size: int) -> Dictionary:
 	var v = bests.get(str(size), null)
