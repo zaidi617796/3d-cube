@@ -21,6 +21,53 @@ const COLOURS: Array = [
 	Color(0.15, 0.34, 0.85), # blue
 ]
 
+# Cube skins (Round 4) — Settings se badalti hain, Save.skin
+# persist hota hai. Order COLOURS wala hi hai (face slots).
+const SKINS := {
+	"classic": {
+		"colours": COLOURS,
+		"emission": 0.0,
+		"metallic": 0.0,
+		"roughness": 0.3,
+	},
+	"neon": {
+		"colours": [
+			Color(0.95, 0.98, 1.0),
+			Color(1.0, 0.95, 0.15),
+			Color(1.0, 0.12, 0.25),
+			Color(1.0, 0.45, 0.05),
+			Color(0.15, 1.0, 0.45),
+			Color(0.15, 0.45, 1.0),
+		],
+		"emission": 0.55,
+		"metallic": 0.0,
+		"roughness": 0.25,
+	},
+	"gold": {
+		"colours": [
+			Color(0.98, 0.87, 0.55), # pale gold
+			Color(1.0, 0.78, 0.24), # classic gold
+			Color(0.72, 0.42, 0.08), # deep bronze
+			Color(0.85, 0.58, 0.12), # amber gold
+			Color(0.62, 0.44, 0.10), # olive gold
+			Color(0.93, 0.68, 0.18), # bright gold
+		],
+		"emission": 0.0,
+		"metallic": 0.75,
+		"roughness": 0.3,
+	},
+}
+
+static var skin: String = "classic"
+
+static func skin_data() -> Dictionary:
+	if SKINS.has(skin):
+		return SKINS[skin]
+	return SKINS["classic"]
+
+static func palette() -> Array:
+	return skin_data()["colours"]
+
 var n: int = 3
 var cubies: Array = [] # Array[StaticBody3D]
 
@@ -78,14 +125,22 @@ func _make_cubie(g: Vector3i) -> StaticBody3D:
 		dirs.append([Vector3i(0, 0, -1), CubeLogic.COL_BLUE])
 	if g.z == n - 1:
 		dirs.append([Vector3i(0, 0, 1), CubeLogic.COL_GREEN])
+	var sd := skin_data()
+	var pal: Array = sd["colours"]
 	for d in dirs:
 		var nrm := Vector3(d[0] as Vector3i)
 		var st := MeshInstance3D.new()
 		var q := BoxMesh.new()
 		q.size = Vector3(STICKER, STICKER, 0.03)
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = COLOURS[int(d[1])]
-		mat.roughness = 0.3
+		mat.albedo_color = pal[int(d[1])]
+		mat.roughness = float(sd["roughness"])
+		mat.metallic = float(sd["metallic"])
+		var em := float(sd["emission"])
+		if em > 0.0:
+			mat.emission_enabled = true
+			mat.emission = mat.albedo_color
+			mat.emission_energy_multiplier = em
 		q.material = mat
 		st.mesh = q
 		st.position = nrm * (CUBIE / 2.0 + 0.004)

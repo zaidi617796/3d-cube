@@ -6,6 +6,8 @@ extends Node3D
 
 const HomeScreen := preload("res://scripts/home_screen.gd")
 const GameScreen := preload("res://scripts/game_screen.gd")
+const SettingsScreen := preload("res://scripts/settings_screen.gd")
+const AppTheme := preload("res://scripts/app_theme.gd")
 const UI := preload("res://scripts/ui.gd")
 const L := preload("res://scripts/strings.gd")
 
@@ -13,8 +15,11 @@ var _view: CubeView
 var _cam: Camera3D
 var _yaw: Node3D
 var _pitch: Node3D
+var _layer: CanvasLayer
+var _sky_mat: ProceduralSkyMaterial
 var _home: Control
 var _game: Control
+var _settings: Control
 var _on_home: bool = true
 
 var _blocker: ColorRect
@@ -39,20 +44,18 @@ const TUT_KEYS := ["tut1", "tut2", "tut3"]
 ## bahar nikalta tha. Ab cube screen ka ~65% leta hai, chaaron taraf
 ## margin ke saath. Home par cube chhota decoration hai (door se).
 const CAM_DIST := {2: 14.0, 3: 21.0, 4: 27.5}
-const HOME_DIST := 40.0
+const HOME_DIST := 48.0
 
 func _ready() -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
+	# Saved theme + skin sab se pehle apply — stage aur screens
+	# inhi rangon se bante hain.
+	UI.apply_theme(AppTheme.data(Save.theme))
+	CubeView.skin = Save.skin
 	_build_stage()
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	_home = HomeScreen.new()
-	_home.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(_home)
-	_game = GameScreen.new()
-	_game.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_game.visible = false
-	layer.add_child(_game)
+	_layer = CanvasLayer.new()
+	add_child(_layer)
+	_build_screens()
 	# Transition ke doran input blocker (loading/tutorial is ke
 	# upar rehte hain — ye sirf slide ke 0.65s ke liye hai).
 	_blocker = ColorRect.new()
@@ -60,20 +63,16 @@ func _ready() -> void:
 	_blocker.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
 	_blocker.visible = false
-	layer.add_child(_blocker)
+	_layer.add_child(_blocker)
 	# Wipe cover: transition ke doran poori screen ko dhak leta
 	# hai — screen/cube ki tabdeeli is ke peeche hoti hai, is
 	# liye do screens ya do cube kabhi ek saath nazar nahi aate.
 	_cover = ColorRect.new()
-	_cover.color = Color(0.039, 0.039, 0.07, 1) # #0A0A12
+	_cover.color = AppTheme.data(Save.theme)["sky_top"]
 	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cover.mouse_filter = Control.MOUSE_FILTER_STOP
 	_cover.visible = false
-	layer.add_child(_cover)
-	_game.setup(_view, _cam, _yaw, _pitch)
-	_home.difficulty_selected.connect(_on_difficulty)
-	_game.back_requested.connect(_go_home_slide)
-	_game.next_requested.connect(_on_next_level)
+	_layer.add_child(_cover)
 	_view.build(3)
 	_reset_rig(3, true)
 	# Loading screen: home chhupa kar, cube ko GAME wali camera
@@ -87,18 +86,92 @@ func _ready() -> void:
 	# cube hamesha 3-face corner view me rehta hai — flat/slab
 	# wala angle kabhi nahi aata (wahi "stretch" lagta tha).
 	_yaw.rotation.y = 0.35
-	_build_loading(layer)
-	_build_tutorial(layer)
+	_build_loading(_layer)
+	_build_tutorial(_layer)
+	_restore_layer_order()
+
+func _build_screens() -> void:
+	_home = HomeScreen.new()
+	_home.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(_home)
+	_game = GameScreen.new()
+	_game.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_game.visible = false
+	_layer.add_child(_game)
+	_game.setup(_view, _cam, _yaw, _pitch)
+	_settings = SettingsScreen.new()
+	_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings.visible = false
+	_layer.add_child(_settings)
+	_home.difficulty_selected.connect(_on_difficulty)
+	_home.settings_requested.connect(_open_settings)
+	_game.back_requested.connect(_go_home_slide)
+	_game.next_requested.connect(_on_next_level)
+	_settings.back_requested.connect(_close_settings)
+	_settings.theme_picked.connect(_on_theme_changed)
+	_settings.skin_picked.connect(_on_skin_changed)
+
+func _restore_layer_order() -> void:
+	# Pakka order: home < game < blocker < cover < loading <
+	# tutorial < settings (settings sab se upar).
+	var order: Array = [_home, _game, _blocker, _cover]
+	if _loading_ui != null and is_instance_valid(_loading_ui):
+		order.append(_loading_ui)
+	if _tut != null and is_instance_valid(_tut):
+		order.append(_tut)
+	order.append(_settings)
+	for i in order.size():
+		_layer.move_child(order[i], i)
+
+func _open_settings() -> void:
+	_settings.refresh()
+	_settings.visible = true
+
+func _close_settings() -> void:
+	_settings.visible = false
+	_home.refresh() # language badli ho to home labels taza
+
+func _on_theme_changed(_n: String) -> void:
+	var d := AppTheme.data(Save.theme)
+	UI.apply_theme(d)
+	_sky_mat.sky_top_color = d["sky_top"]
+	_sky_mat.sky_horizon_color = d["sky_horizon"]
+	_sky_mat.ground_bottom_color = d["sky_top"]
+	_sky_mat.ground_horizon_color = d["sky_horizon"]
+	_cover.color = d["sky_top"]
+	_rebuild_screens(true)
+
+func _on_skin_changed(_n: String) -> void:
+	CubeView.skin = Save.skin
+	_view.build(3) # home decoration cube nayi skin me
+	_settings.refresh()
+
+func _rebuild_screens(show_settings: bool) -> void:
+	for s in [_home, _game, _settings]:
+		if s != null and is_instance_valid(s):
+			_layer.remove_child(s)
+			s.queue_free()
+	_build_screens()
+	_on_home = true
+	_home.visible = true
+	_game.visible = false
+	_settings.visible = show_settings
+	if show_settings:
+		_settings.refresh()
+	_reset_rig(3, true)
+	_restore_layer_order()
 
 func _build_stage() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
-	mat.sky_top_color = Color(0.039, 0.039, 0.07) # #0A0A12
-	mat.sky_horizon_color = Color(0.102, 0.102, 0.18) # #1A1A2E
-	mat.ground_bottom_color = Color(0.039, 0.039, 0.07)
-	mat.ground_horizon_color = Color(0.102, 0.102, 0.18)
+	_sky_mat = mat
+	var d := AppTheme.data(Save.theme)
+	mat.sky_top_color = d["sky_top"]
+	mat.sky_horizon_color = d["sky_horizon"]
+	mat.ground_bottom_color = d["sky_top"]
+	mat.ground_horizon_color = d["sky_horizon"]
 	sky.sky_material = mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -136,15 +209,19 @@ func _reset_rig(sz: int, for_home: bool = false) -> void:
 	_pitch.rotation.x = -0.5
 	_cam.frustum_offset = Vector2.ZERO
 	if for_home:
-		# Decoration cube: door se (chhota, ~200px) aur view node ko
-		# yaw-axis par upar utha kar title ke neeche wale khaali zone
-		# me — buttons ke peeche kabhi nahi. (Axis par hone se spin
-		# ke doran cube center hi rehta hai.)
+		# Decoration cube: door se + scale 0.78 (chhota) aur view
+		# node ko yaw-axis par upar utha kar title ke neeche wale
+		# khaali zone me — poora cube cards se upar, saaf gap ke
+		# saath (Zahid QA 2026-12-04: cube card ke peeche clip
+		# ho raha tha). Axis par hone se spin ke doran cube
+		# center hi rehta hai.
 		_cam.position = Vector3(0, 0, HOME_DIST)
-		_view.position = Vector3(0, 7.5, 0)
+		_view.position = Vector3(0, 2.85, 0)
+		_view.scale = Vector3.ONE * 0.94
 	else:
 		_cam.position = Vector3(0, 0, float(CAM_DIST[sz]))
 		_view.position = Vector3.ZERO
+		_view.scale = Vector3.ONE
 
 func _process(delta: float) -> void:
 	if _loading:
@@ -185,10 +262,12 @@ func _on_difficulty(sz: int) -> void:
 		return
 	_transitioning = true
 	_blocker.visible = true
-	# Cube POP: home wala cube ek dafa bara ho kar wapis aata hai.
+	# Cube POP: home wala cube ek dafa bara ho kar wapis aata hai
+	# (home base scale 0.78 ke nisbat se).
+	var base := _view.scale.x
 	var pop := create_tween()
-	pop.tween_property(_view, "scale", Vector3.ONE * 1.16, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	pop.tween_property(_view, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	pop.tween_property(_view, "scale", Vector3.ONE * base * 1.16, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	pop.tween_property(_view, "scale", Vector3.ONE * base, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await pop.finished
 	await _wipe(func() -> void:
 		_on_home = false

@@ -18,6 +18,58 @@ signal back_requested
 signal next_requested(size: int)
 
 const Tone := preload("res://scripts/tone.gd")
+const AppTheme := preload("res://scripts/app_theme.gd")
+
+# Bottom-bar icons — code se draw (font emoji box ban jata hai).
+# Rang = theme accent; hole = button ka bg rang.
+class GameIcon:
+	extends Control
+	var kind: String = "undo"
+	var col: Color = Color(1, 0.78, 0.35)
+	var hole: Color = Color(0.118, 0.161, 0.231)
+	func _draw() -> void:
+		var s := minf(size.x, size.y)
+		var c := size * 0.5
+		var w := s * 0.10
+		match kind:
+			"undo":
+				var r := s * 0.30
+				draw_arc(c, r, deg_to_rad(-60.0), deg_to_rad(200.0), 48, col, w, true)
+				var a := deg_to_rad(200.0)
+				var p := c + Vector2(cos(a), sin(a)) * r
+				var tang := Vector2(-sin(a), cos(a))
+				var perp := Vector2(cos(a), sin(a))
+				var tip := p + tang * s * 0.17
+				var base := p - tang * s * 0.05
+				draw_colored_polygon(PackedVector2Array([tip, base + perp * s * 0.12, base - perp * s * 0.12]), col)
+			"hint":
+				var bc := c + Vector2(0, -s * 0.07)
+				draw_arc(bc, s * 0.25, 0.0, TAU, 48, col, w, true)
+				draw_line(bc + Vector2(0, s * 0.10), bc + Vector2(0, s * 0.20), col, w * 0.8, true)
+				draw_line(c + Vector2(-s * 0.11, s * 0.26), c + Vector2(s * 0.11, s * 0.26), col, w * 0.9, true)
+				draw_line(c + Vector2(-s * 0.08, s * 0.37), c + Vector2(s * 0.08, s * 0.37), col, w * 0.9, true)
+			"shuffle":
+				var sw := w * 0.8
+				var pts_a := PackedVector2Array([
+					c + Vector2(-s * 0.38, -s * 0.18), c + Vector2(-s * 0.10, -s * 0.18),
+					c + Vector2(s * 0.08, s * 0.18), c + Vector2(s * 0.24, s * 0.18)])
+				var pts_b := PackedVector2Array([
+					c + Vector2(-s * 0.38, s * 0.18), c + Vector2(-s * 0.10, s * 0.18),
+					c + Vector2(s * 0.08, -s * 0.18), c + Vector2(s * 0.24, -s * 0.18)])
+				draw_polyline(pts_a, col, sw, true)
+				draw_polyline(pts_b, col, sw, true)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(s * 0.40, s * 0.18), c + Vector2(s * 0.22, s * 0.07), c + Vector2(s * 0.22, s * 0.29)]), col)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(s * 0.40, -s * 0.18), c + Vector2(s * 0.22, -s * 0.29), c + Vector2(s * 0.22, -s * 0.07)]), col)
+			"home":
+				var pts := PackedVector2Array([
+					c + Vector2(0, -s * 0.38), c + Vector2(s * 0.38, -s * 0.06),
+					c + Vector2(s * 0.27, -s * 0.06), c + Vector2(s * 0.27, s * 0.34),
+					c + Vector2(-s * 0.27, s * 0.34), c + Vector2(-s * 0.27, -s * 0.06),
+					c + Vector2(-s * 0.38, -s * 0.06)])
+				draw_colored_polygon(pts, col)
+				draw_rect(Rect2(c + Vector2(-s * 0.08, s * 0.10), Vector2(s * 0.16, s * 0.24)), hole)
 const SCRAMBLE_K := {2: 14, 3: 20, 4: 30}
 const DIFF_KEY := {2: "easy", 3: "medium", 4: "hard"}
 const DRAG_THRESHOLD := 26.0
@@ -77,6 +129,40 @@ var _play_again_btn: Button
 var _home_btn: Button
 var _fx: Control
 var _confetti: Array = []
+var _bar_labels: Dictionary = {}
+var _bar_icons: Dictionary = {}
+
+# Round icon button (96×96, gol — Vita size, Zahid QA
+# 2026-12-04: pehle wale bohat chhote thay) + neeche 1-word
+# label (18px bold). Icon circle ka ~57% bharta hai.
+# Cell poori chaudi leta hai, button beech me rehta hai.
+func _make_icon_button(row: Container, kind: String) -> Button:
+	var cell := VBoxContainer.new()
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_theme_constant_override("separation", 2)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(cell)
+	var b := UI.make_button("", UI.CARD, 24, 48)
+	b.custom_minimum_size = Vector2(96, 96)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cell.add_child(b)
+	var icon := GameIcon.new()
+	icon.kind = kind
+	icon.col = AppTheme.data(Save.theme)["accent"]
+	icon.hole = UI.CARD
+	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 14
+	icon.offset_top = 14
+	icon.offset_right = -14
+	icon.offset_bottom = -14
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(icon)
+	var lbl := UI.make_label("", 18, UI.MUTED, true)
+	lbl.custom_minimum_size = Vector2(0, 24)
+	cell.add_child(lbl)
+	_bar_labels[kind] = lbl
+	_bar_icons[kind] = icon
+	return b
 
 func setup(p_view: CubeView, p_cam: Camera3D, p_yaw: Node3D, p_pitch: Node3D) -> void:
 	view = p_view
@@ -99,12 +185,14 @@ func _build_ui() -> void:
 	top.offset_left = 14
 	top.offset_right = -14
 	top.offset_top = 10
-	top.offset_bottom = 70
+	top.offset_bottom = 78
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 8)
 	add_child(top)
-	_back_btn = UI.make_button("‹", UI.CARD, 36, 14)
-	_back_btn.custom_minimum_size = Vector2(56, 56)
+	# Back icon button — Home ke gear jaisa size (64×64), chevron
+	# theme accent rang me (Zahid QA 2026-12-04).
+	_back_btn = UI.make_button("‹", UI.CARD, 42, 16, AppTheme.data(Save.theme)["accent"])
+	_back_btn.custom_minimum_size = Vector2(64, 64)
 	_back_btn.pressed.connect(func() -> void: back_requested.emit())
 	top.add_child(_back_btn)
 	_title_label = UI.make_label("", 26, UI.INK, true)
@@ -119,16 +207,17 @@ func _build_ui() -> void:
 	_menu_btn.pressed.connect(_on_menu)
 	top.add_child(_menu_btn)
 
-	# BOTTOM (2026-12-04 fix): status/hint ki 2 patli lines +
-	# SIRF 4 buttons ek hi line me — Undo · Hint · Shuffle · Home.
-	# Nazar wale buttons khatam (ungli se ghumana hi nazar hai);
-	# Auto Hal pause menu me chala gaya.
+	# BOTTOM (Round 4 fix, Zahid QA 2026-12-04): status/hint ki
+	# 2 patli lines + SIRF 3 ROUND ICON buttons (Undo/Hint/
+	# Shuffle) — Home bottom bar se HATA diya (wapis jana ab
+	# top-left Back icon se hai). Poora bar Android navigation
+	# se khoob upar: bottom offset -78 (kul lift ~64px).
 	var bottom := VBoxContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_left = 14
 	bottom.offset_right = -14
-	bottom.offset_top = -160
-	bottom.offset_bottom = -14
+	bottom.offset_top = -284
+	bottom.offset_bottom = -78
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_constant_override("separation", 8)
 	add_child(bottom)
@@ -142,18 +231,12 @@ func _build_ui() -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 8)
 	bottom.add_child(row)
-	_undo_btn = UI.make_button("", UI.CARD, 24, 14)
-	_hint_btn = UI.make_button("", UI.CARD, 24, 14)
-	_scramble_btn = UI.make_button("", UI.CARD, 24, 14)
-	_homebar_btn = UI.make_button("", UI.CARD, 24, 14)
-	for b in [_undo_btn, _hint_btn, _scramble_btn, _homebar_btn]:
-		b.custom_minimum_size = Vector2(0, 48)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(b)
+	_undo_btn = _make_icon_button(row, "undo")
+	_hint_btn = _make_icon_button(row, "hint")
+	_scramble_btn = _make_icon_button(row, "shuffle")
 	_undo_btn.pressed.connect(_on_undo)
 	_hint_btn.pressed.connect(_on_hint)
 	_scramble_btn.pressed.connect(_on_scramble)
-	_homebar_btn.pressed.connect(func() -> void: back_requested.emit())
 
 	_fx = Control.new()
 	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -278,11 +361,10 @@ func _pause_action_home() -> void:
 
 func refresh_texts() -> void:
 	_back_btn.text = "‹"
-	_scramble_btn.text = L.t("shuffle")
-	_undo_btn.text = L.t("undo")
-	_hint_btn.text = L.t("hint")
+	(_bar_labels["shuffle"] as Label).text = L.t("shuffle")
+	(_bar_labels["undo"] as Label).text = L.t("undo")
+	(_bar_labels["hint"] as Label).text = L.t("hint")
 	_solve_btn.text = L.t("solve")
-	_homebar_btn.text = L.t("home")
 	_pause_restart_btn.text = L.t("restart")
 	_pause_hint_btn.text = L.t("hint")
 	_pause_sound_btn.text = L.t("sound_fmt") % (L.t("on") if Save.sound else L.t("off"))
@@ -361,6 +443,9 @@ func _update_stats() -> void:
 	_moves_label.text = L.t("moves_fmt") % moves
 	_time_label.text = L.t("time_fmt") % UI.fmt_time(elapsed)
 	_undo_btn.disabled = player_moves <= 0
+	var dim := 0.35 if _undo_btn.disabled else 1.0
+	(_bar_icons["undo"] as Control).modulate.a = dim
+	(_bar_labels["undo"] as Control).modulate.a = dim
 
 # --- Move pump -----------------------------------------------------------
 
@@ -470,7 +555,7 @@ func _on_win() -> void:
 		get_tree().create_timer(0.24).timeout.connect(func() -> void: Tone.play(self, 783.99, 0.2, 0.34))
 
 func _spawn_confetti() -> void:
-	var cols: Array = CubeView.COLOURS
+	var cols: Array = CubeView.palette()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	for i in 42:

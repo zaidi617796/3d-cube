@@ -9,6 +9,8 @@ var bests: Dictionary = {} # str(size) -> {"moves": int, "time": float}
 var sound: bool = true
 var language: String = "en" # default English (Zahid 2026-12-04); "ur" = Roman Urdu toggle
 var tutorial_seen: bool = false
+var theme: String = "royal" # royal | emerald | ocean
+var skin: String = "classic" # classic | neon | gold
 
 func _ready() -> void:
 	load_data()
@@ -18,6 +20,8 @@ func load_data() -> void:
 	sound = true
 	language = "en"
 	tutorial_seen = false
+	theme = "royal"
+	skin = "classic"
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		var stored = cfg.get_value("cube", "bests", {})
@@ -28,6 +32,12 @@ func load_data() -> void:
 		if language != "ur":
 			language = "en"
 		tutorial_seen = bool(cfg.get_value("cube", "tutorial_seen", false))
+		theme = String(cfg.get_value("cube", "theme", "royal"))
+		if theme not in ["royal", "emerald", "ocean"]:
+			theme = "royal"
+		skin = String(cfg.get_value("cube", "skin", "classic"))
+		if skin not in ["classic", "neon", "gold"]:
+			skin = "classic"
 
 func persist() -> void:
 	var cfg := ConfigFile.new()
@@ -35,10 +45,20 @@ func persist() -> void:
 	cfg.set_value("cube", "sound", sound)
 	cfg.set_value("cube", "language", language)
 	cfg.set_value("cube", "tutorial_seen", tutorial_seen)
+	cfg.set_value("cube", "theme", theme)
+	cfg.set_value("cube", "skin", skin)
 	cfg.save(SAVE_PATH)
 
 func set_tutorial_seen() -> void:
 	tutorial_seen = true
+	persist()
+
+func set_theme(v: String) -> void:
+	theme = v if v in ["royal", "emerald", "ocean"] else "royal"
+	persist()
+
+func set_skin(v: String) -> void:
+	skin = v if v in ["classic", "neon", "gold"] else "classic"
 	persist()
 
 func best_for(size: int) -> Dictionary:
